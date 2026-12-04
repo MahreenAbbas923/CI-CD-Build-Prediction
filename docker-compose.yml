@@ -1,0 +1,7 @@
+
+services:
+  inference:
+    image: ${DOCKER_IMAGE:-cicd-build-prediction:latest}
+    volumes:
+      - ./test/input:/input/data:ro
+      - ./test/output:/output
