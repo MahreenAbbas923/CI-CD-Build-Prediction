@@ -72,7 +72,7 @@ jobs:
       - name: Pull Docker Image
         run: |
           docker pull mahreen33/cicd-build-prediction:${{ github.sha }}
-          docker tag mahreen33/cicd-build-prediction:${{ github.sha }} cicd-build-prediction:latest
+          docker tag mahreen33/cicd-build-prediction:${{ github.sha }} mahreen33/cicd-build-prediction:latest
 
       - name: Create Output Directory
         run: mkdir -p test/output
