@@ -1,0 +1,95 @@
+
+name: CI/CD Build Prediction Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_IMAGE: mahreen33/cicd-build-prediction:latest
+
+jobs:
+  build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: docker build -t $DOCKER_IMAGE .
+
+      - name: Save Docker Image
+        run: docker save $DOCKER_IMAGE -o image.tar
+
+      - name: Upload Docker Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar
+
+  push:
+    name: Push Docker Image
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Docker Image
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: Load Docker Image
+        run: docker load -i image.tar
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push Docker Image
+        run: |
+          docker push $DOCKER_IMAGE
+          docker tag $DOCKER_IMAGE mahreen33/cicd-build-prediction:${{ github.sha }}
+          docker push mahreen33/cicd-build-prediction:${{ github.sha }}
+
+  deploy:
+    name: Deploy Application
+    needs: push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Pull Docker Image
+        run: |
+          docker pull mahreen33/cicd-build-prediction:${{ github.sha }}
+          docker tag mahreen33/cicd-build-prediction:${{ github.sha }} cicd-build-prediction:latest
+
+      - name: Create Output Directory
+        run: mkdir -p test/output
+
+      - name: Deploy Using Docker Compose
+        run: |
+          docker compose up --no-build --pull never --abort-on-container-exit --exit-code-from inference
+
+      - name: Verify Predictions
+        run: |
+          ls -l test/output
+          head test/output/predictions.csv
+          wc -l test/output/predictions.csv
+          test "$(wc -l < test/output/predictions.csv)" -eq 101
+
+      - name: Upload Prediction Results
+        uses: actions/upload-artifact@v4
+        with:
+          name: prediction-results
+          path: test/output/predictions.csv
